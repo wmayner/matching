@@ -1,0 +1,537 @@
+diff --git a/pyphi/models/subsystem.py b/pyphi/models/subsystem.py
+index 653130cf..f36ceaef 100644
+--- a/pyphi/models/subsystem.py
++++ b/pyphi/models/subsystem.py
+@@ -252,9 +252,11 @@ class CauseEffectStructure(cmp.Orderable, Sequence, ToPandasMixin):
+ 
+ def flatten_distinctions(distinctions):
+     return concat(
+-        [distinction.cause, distinction.effect]
+-        if isinstance(distinction, Concept)
+-        else [distinction]
++        (
++            [distinction.cause, distinction.effect]
++            if isinstance(distinction, Concept)
++            else [distinction]
++        )
+         for distinction in distinctions
+     )
+ 
+@@ -264,8 +266,8 @@ class FlatCauseEffectStructure(CauseEffectStructure):
+     direction."""
+ 
+     def __init__(self, concepts=(), subsystem=None):
+-        if isinstance(concepts, CauseEffectStructure):
+-            subsystem = concepts.subsystem
++        # if isinstance(concepts, CauseEffectStructure):
++        #     subsystem = concepts.subsystem
+         if not isinstance(concepts, FlatCauseEffectStructure):
+             _concepts = flatten_distinctions(concepts)
+         else:
+diff --git a/pyphi/network.py b/pyphi/network.py
+index facbb5ec..c2c5c375 100755
+--- a/pyphi/network.py
++++ b/pyphi/network.py
+@@ -10,7 +10,7 @@ context of all |small_phi| and |big_phi| computation.
+ from typing import Iterable
+ import numpy as np
+ 
+-from . import cache, connectivity, jsonify, utils, validate
++from . import cache, connectivity, jsonify, utils, validate as _validate
+ from .labels import NodeLabels
+ from .node import generate_nodes, node as Node
+ from .tpm import ExplicitTPM, ImplicitTPM
+@@ -41,18 +41,19 @@ class Network:
+     """
+ 
+     def __init__(
+-            self,
+-            tpm,
+-            cm=None,
+-            node_labels=None,
+-            state_space=None,
+-            purview_cache=None
++        self,
++        tpm,
++        cm=None,
++        node_labels=None,
++        state_space=None,
++        purview_cache=None,
++        validate=True,
+     ):
+         # Initialize _tpm according to argument type.
+ 
+         if isinstance(tpm, (np.ndarray, ExplicitTPM)):
+             # Validate TPM and convert to state-by-node multidimensional format.
+-            tpm = ExplicitTPM(tpm, validate=True)
++            tpm = ExplicitTPM(tpm, validate=validate)
+ 
+             self._cm, self._cm_hash = self._build_cm(cm, tpm)
+ 
+@@ -60,9 +61,7 @@ class Network:
+             self._node_labels = NodeLabels(node_labels, self._node_indices)
+ 
+             self._state_space, _ = build_state_space(
+-                self._node_labels,
+-                tpm.shape[:-1],
+-                state_space
++                self._node_labels, tpm.shape[:-1], state_space
+             )
+ 
+             self._tpm = ImplicitTPM(
+@@ -71,23 +70,21 @@ class Network:
+                     self._cm,
+                     self._state_space,
+                     self._node_indices,
+-                    self._node_labels
++                    self._node_labels,
+                 )
+             )
+ 
+         elif isinstance(tpm, Iterable):
+-            invalid = [
+-                i for i in tpm if not isinstance(i, (np.ndarray, ExplicitTPM))
+-            ]
++            invalid = [i for i in tpm if not isinstance(i, (np.ndarray, ExplicitTPM))]
+ 
+             if invalid:
+-                raise TypeError("Invalid set of nodes containing {}.".format(
+-                    ', '.join(str(i) for i in invalid)
+-                ))
++                raise TypeError(
++                    "Invalid set of nodes containing {}.".format(
++                        ", ".join(str(i) for i in invalid)
++                    )
++                )
+ 
+-            tpm = tuple(
+-                ExplicitTPM(node_tpm, validate=False) for node_tpm in tpm
+-            )
++            tpm = tuple(ExplicitTPM(node_tpm, validate=False) for node_tpm in tpm)
+ 
+             shapes = [node.shape for node in tpm]
+ 
+@@ -98,9 +95,7 @@ class Network:
+ 
+             network_tpm_shape = ImplicitTPM._node_shapes_to_shape(shapes)
+             self._state_space, _ = build_state_space(
+-                self._node_labels,
+-                network_tpm_shape[:-1],
+-                state_space
++                self._node_labels, network_tpm_shape[:-1], state_space
+             )
+ 
+             self._tpm = ImplicitTPM(
+@@ -110,7 +105,7 @@ class Network:
+                         self._cm,
+                         self._state_space,
+                         index,
+-                        node_labels=self._node_labels
++                        node_labels=self._node_labels,
+                     ).node
+                     for index, node_tpm in zip(self._node_indices, tpm)
+                 )
+@@ -122,9 +117,7 @@ class Network:
+             self._node_indices = tuple(range(self.size))
+             self._node_labels = NodeLabels(node_labels, self._node_indices)
+             self._state_space, _ = build_state_space(
+-                self._node_labels,
+-                self._tpm.shape[:-1],
+-                state_space
++                self._node_labels, self._tpm.shape[:-1], state_space
+             )
+ 
+         # FIXME(TPM) initialization from JSON
+@@ -140,7 +133,8 @@ class Network:
+ 
+         self.purview_cache = purview_cache or cache.PurviewCache()
+ 
+-        validate.network(self)
++        if validate:
++            _validate.network(self)
+ 
+     @property
+     def tpm(self):
+@@ -194,7 +188,7 @@ class Network:
+             return (cm, utils.np_hash(cm))
+ 
+         # ImplicitTPM with connectivity matrix: validate against node shapes.
+-        validate.shapes(shapes, cm)
++        _validate.shapes(shapes, cm)
+ 
+         return (cm, utils.np_hash(cm))
+ 
+@@ -215,16 +209,13 @@ class Network:
+ 
+     @property
+     def state_space(self):
+-        """tuple[tuple[Union[int, str]]]: Labels for the state space of each node.
+-        """
++        """tuple[tuple[Union[int, str]]]: Labels for the state space of each node."""
+         return self._state_space
+ 
+     @property
+     def num_states(self):
+         """int: The number of possible states of the network."""
+-        return np.prod(
+-            [len(node_states) for node_states in self._state_space]
+-        )
++        return np.prod([len(node_states) for node_states in self._state_space])
+ 
+     @property
+     def node_indices(self):
+diff --git a/pyphi/relations.py b/pyphi/relations.py
+index 59d9bd50..2e3c0f46 100644
+--- a/pyphi/relations.py
++++ b/pyphi/relations.py
+@@ -261,15 +261,19 @@ class ConcreteRelations(frozenset, Relations):
+             self.__class__.__name__, body, fmt.HEADER_BAR_1, fmt.HEADER_BAR_1
+         )
+ 
+-    @cached_property
+-    def faces_by_degree(self):
++    def faces_by_degree(self, max_degree=None, verbose=False):
+         """Return a dictionary mapping degree to relation faces of that degree."""
++        relations = self
++        if max_degree is not None:
++            relations = filter(lambda r: len(r) <= max_degree, relations)
++        if verbose:
++            relations = tqdm(
++                relations,
++                desc="Grouping relation faces by degree",
++                leave=False,
++            )
+         faces = defaultdict(list)
+-        for relation in tqdm(
+-            self,
+-            desc="Grouping relation faces by degree",
+-            leave=False,
+-        ):
++        for relation in relations:
+             for face in relation.faces:
+                 faces[len(face)].append(face)
+         return dict(faces)
+diff --git a/pyphi/tpm.py b/pyphi/tpm.py
+index 943f152e..375b661c 100755
+--- a/pyphi/tpm.py
++++ b/pyphi/tpm.py
+@@ -21,6 +21,7 @@ from .data_structures import FrozenMap
+ from .node import node as Node
+ from .utils import all_states, eq, np_hash, np_immutable
+ 
++
+ class TPM:
+     """TPM interface for derived classes."""
+ 
+@@ -88,13 +89,9 @@ class TPM:
+             return conditioned_tpm[..., free_nodes]
+ 
+         return type(self)(
+-            tuple(
+-                node for node in conditioned_tpm.nodes
+-                if node.index in free_nodes
+-            )
++            tuple(node for node in conditioned_tpm.nodes if node.index in free_nodes)
+         )
+ 
+-
+     def infer_edge(self, a, b, contexts):
+         """Infer the presence or absence of an edge from node A to node B.
+ 
+@@ -164,7 +161,6 @@ class TPM:
+ 
+ 
+ class ExplicitTPM(data_structures.ArrayLike, TPM):
+-
+     """An explicit network TPM in multidimensional form.
+ 
+     Args:
+@@ -273,7 +269,7 @@ class ExplicitTPM(data_structures.ArrayLike, TPM):
+         if validate:
+             self.validate(
+                 check_independence=config.VALIDATE_CONDITIONAL_INDEPENDENCE,
+-                network_tpm=True
++                network_tpm=True,
+             )
+             self._tpm = self.to_multidimensional_state_by_node()
+ 
+@@ -533,10 +529,10 @@ class ExplicitTPM(data_structures.ArrayLike, TPM):
+         return state_probabilities.prod(axis=-1, keepdims=True)
+ 
+     def backward_tpm(
+-            self,
+-            current_state: tuple[int],
+-            system_indices: Iterable[int],
+-            remove_background: bool = False,
++        self,
++        current_state: tuple[int],
++        system_indices: Iterable[int],
++        remove_background: bool = False,
+     ):
+         """Compute the backward TPM for a given network state."""
+         all_indices = tuple(range(self.number_of_units))
+@@ -591,7 +587,6 @@ class ExplicitTPM(data_structures.ArrayLike, TPM):
+ 
+ 
+ class ImplicitTPM(TPM):
+-
+     """An implicit network TPM containing |Node| TPMs in multidimensional form.
+ 
+     Args:
+@@ -602,7 +597,7 @@ class ImplicitTPM(TPM):
+ 
+     def __init__(self, nodes):
+         """Args:
+-            nodes (pyphi.node.Node)
++        nodes (pyphi.node.Node)
+         """
+         self._nodes = tuple(nodes)
+ 
+@@ -643,8 +638,7 @@ class ImplicitTPM(TPM):
+ 
+     @staticmethod
+     def _node_shapes_to_shape(
+-            shapes: Iterable[Iterable[int]],
+-            reconstituted: Optional[bool] = None
++        shapes: Iterable[Iterable[int]], reconstituted: Optional[bool] = None
+     ) -> Tuple[int]:
+         """Infer the shape of the equivalent multidimensional |ExplicitTPM|.
+ 
+@@ -672,8 +666,7 @@ class ImplicitTPM(TPM):
+         # Check consistency of shapes across nodes.
+ 
+         dimensions_from_shapes = tuple(
+-            set(shape[node_index] for shape in shapes)
+-            for node_index in range(N)
++            set(shape[node_index] for shape in shapes) for node_index in range(N)
+         )
+ 
+         for node_index in range(N):
+@@ -682,11 +675,11 @@ class ImplicitTPM(TPM):
+             #  {s_i}, s_i != 1     iff node provides input to all nodes.
+             valid_cardinalities = (
+                 {max(dimensions_from_shapes[node_index]), 1},
+-                {max(dimensions_from_shapes[node_index])}
++                {max(dimensions_from_shapes[node_index])},
+             )
+             if not any(
+-                    dimensions_from_shapes[node_index] == cardinality
+-                    for cardinality in valid_cardinalities
++                dimensions_from_shapes[node_index] == cardinality
++                for cardinality in valid_cardinalities
+             ):
+                 raise ValueError(
+                     "The provided shapes disagree on the number of states of "
+@@ -703,10 +696,7 @@ class ImplicitTPM(TPM):
+         """Check that the probabilities in a TPM are valid."""
+         # An implicit TPM contains valid probabilities if and only if
+         # individual node TPMs contain valid probabilities, for every node.
+-        if all(
+-                node.tpm._validate_probabilities()
+-                for node in self._nodes
+-        ):
++        if all(node.tpm._validate_probabilities() for node in self._nodes):
+             return True
+ 
+     def is_unitary(self):
+@@ -826,13 +816,10 @@ class ImplicitTPM(TPM):
+ 
+         # Squeeze out singleton dimensions and return a new TPM with
+         # the surviving nodes.
+-        return type(self)(
+-            tuple(node for node in self.squeeze().nodes)
+-        )
++        return type(self)(tuple(node for node in self.squeeze().nodes))
+ 
+     def probability_of_current_state(
+-            self,
+-            current_state: tuple[int]
++        self, current_state: tuple[int]
+     ) -> tuple[ExplicitTPM]:
+         """Return probability of current state as distribution over previous states.
+ 
+@@ -860,9 +847,9 @@ class ImplicitTPM(TPM):
+         return tuple(nodes)
+ 
+     def backward_tpm(
+-            self,
+-            current_state: tuple[int],
+-            system_indices: Iterable[int],
++        self,
++        current_state: tuple[int],
++        system_indices: Iterable[int],
+     ):
+         """Compute the backward TPM for a given network state."""
+         all_indices = tuple(range(self.number_of_units))
+@@ -963,7 +950,8 @@ class ImplicitTPM(TPM):
+                     next(new_node_indices),
+                     new_node_labels,
+                 ).node
+-                for node in self.nodes if node.index in nonsingletons
++                for node in self.nodes
++                if node.index in nonsingletons
+             )
+         )
+ 
+@@ -998,7 +986,6 @@ class ImplicitTPM(TPM):
+         return hash(tuple(hash(node) for node in self.nodes))
+ 
+ 
+-
+ def reconstitute_tpm(subsystem):
+     """Reconstitute the ExplicitTPM of a subsystem using individual node TPMs."""
+     # The last axis of the node TPMs correponds to ON or OFF probabilities
+@@ -1022,9 +1009,7 @@ def reconstitute_tpm(subsystem):
+     # them all (this uses the maximum entropy distribution).
+     shapes = tuple(tpm.shape[:-1] for tpm in node_tpms)
+     network_shape = tuple(max(dim) for dim in zip(*shapes))
+-    node_tpms = [
+-        tpm * np.ones(network_shape + (1,)) for tpm in node_tpms
+-    ]
++    node_tpms = [tpm * np.ones(network_shape + (1,)) for tpm in node_tpms]
+     # We concatenate the node TPMs along a new axis to get a multidimensional
+     # state-by-node TPM (where the last axis corresponds to nodes).
+     return ExplicitTPM(np.concatenate(node_tpms, axis=-1))
+@@ -1032,10 +1017,7 @@ def reconstitute_tpm(subsystem):
+ 
+ # TODO(tpm) remove pending ArrayLike refactor
+ def _new_attribute(
+-    name: str,
+-    closures: Set[str],
+-    tpm: np.ndarray,
+-    cls=ExplicitTPM
++    name: str, closures: Set[str], tpm: np.ndarray, cls=ExplicitTPM
+ ) -> object:
+     """Helper function to return adequate proxy attributes for TPM arrays.
+ 
+@@ -1084,4 +1066,3 @@ def _new_attribute(
+         pass
+ 
+     return overriding_attribute
+-
+diff --git a/pyphi/validate.py b/pyphi/validate.py
+index ed3f88c9..6692cd94 100644
+--- a/pyphi/validate.py
++++ b/pyphi/validate.py
+@@ -52,6 +52,7 @@ def node_labels(node_labels, node_indices):
+     if len(node_labels) != len(set(node_labels)):
+         raise ValueError("Labels {0} must be unique.".format(node_labels))
+ 
++
+ def network(n):
+     """Validate a |Network|.
+ 
+@@ -131,9 +132,9 @@ def state_reachable(subsystem):
+         set(
+             equivalent
+             for equivalent in equivalent_states(
+-                    subsystem.proper_state,
+-                    node_p.shape[:-1],
+-                    subsystem.proper_tpm.shape[:-1]
++                subsystem.proper_state,
++                node_p.shape[:-1],
++                subsystem.proper_tpm.shape[:-1],
+             )
+             for state in np.argwhere(np.asarray(node_p) > 0)
+         )
+diff --git a/pyphi/visualize/distribution.py b/pyphi/visualize/distribution.py
+index 245f59ae..8cbe8f3d 100644
+--- a/pyphi/visualize/distribution.py
++++ b/pyphi/visualize/distribution.py
+@@ -1,6 +1,7 @@
+ # visualize/distribution.py
+ 
+ from math import log2
++import string
+ 
+ import matplotlib.pyplot as plt
+ import numpy as np
+diff --git a/pyphi/visualize/phi_structure/__init__.py b/pyphi/visualize/phi_structure/__init__.py
+index e7e7084e..42354b05 100644
+--- a/pyphi/visualize/phi_structure/__init__.py
++++ b/pyphi/visualize/phi_structure/__init__.py
+@@ -9,6 +9,7 @@ from plotly.colors import find_intermediate_color
+ from toolz import partition
+ 
+ from ...direction import Direction
++from ...relations import ConcreteRelations
+ from . import colors, geometry, text, utils
+ from .colors import get_color, standardize_colors
+ from .theme import DefaultTheme, Grey, Theme
+@@ -68,6 +69,7 @@ def plot_phi_structure(
+     mechanism_coords=None,
+     purview_coords=None,
+     return_coords=False,
++    verbose=0,
+     **theme_overrides,
+ ):
+     """Plot a PhiStructure.
+@@ -153,10 +155,23 @@ def plot_phi_structure(
+     if theme["show"].get("two_faces") or theme["show"].get("three_faces"):
+         two_faces = relation_two_faces
+         three_faces = relation_three_faces
++
+         if two_faces is None or three_faces is None:
++            # Group relations by degree
++            # IMPORTANT: Note that this only considers relations of degree <= 3.
++            # This relies on the fact that if there is a 2- or 3-degree face in
++            # a relation of degree >3, then there is also a 2 or 3 face in the
++            # lower-degree relations, so we do not need to include those faces;
++            # they would be superimposed on faces that we are already plotting.
++            # If we want to somehow visually indicate multiplicity in the
++            # future, this should be reconsidered.
++            _faces_by_degree = relations.faces_by_degree(
++                max_degree=3,
++                verbose=(verbose > 0),
++            )
+             # Sort relations for deterministic traversal
+             faces_by_degree = dict()
+-            for degree, faces in relations.faces_by_degree.items():
++            for degree, faces in _faces_by_degree.items():
+                 faces_by_degree[degree] = sorted(faces)
+             if two_faces is None:
+                 two_faces = faces_by_degree.get(2)
+@@ -621,7 +636,7 @@ def _plot_two_relation_faces_multiple_traces(
+                 legendgroup=name + theme["legendgroup_postfix"],
+                 showlegend=showlegend,
+                 line_showscale=showscale,
+-                line_color=[color]*2,
++                line_color=[color] * 2,
+                 line_width=width,
+                 hovertext=hovertext,
+                 **theme["two_faces"],
+diff --git a/pyproject.toml b/pyproject.toml
+index e91e9962..384ca7ae 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,2 +1,30 @@
++[project]
++name = "pyphi"
++version = "1.2.0"
++description = "Python library for computing integrated information."
++readme = "README.md"
++requires-python = ">=3.12"
++dependencies = [
++    "Graphillion >=1.5",
++    "igraph >=0.9.10",
++    "joblib >=0.8.0",
++    "more_itertools >=8.13.0",
++    "networkx >=2.6.2",
++    "numpy >=1.11.0",
++    "ordered-set >=4.0.2",
++    "pandas >=2.0.0",
++    "plotly >=5.8.2",
++    "psutil >=2.1.1",
++    "pyemd >=0.3.0",
++    "pyyaml >=3.13",
++    "ray[default] >=1.9.2",
++    "redis >=2.10.5",
++    "scipy >=0.13.3",
++    "tblib >=1.3.2",
++    "toolz >=0.9.0",
++    "tqdm >=4.20.0",
++    "xarray >=2022.12.0",
++]
++
+ [tool.pyright]
+ exclude = ['benchmarks', '__pyphi_cache__']

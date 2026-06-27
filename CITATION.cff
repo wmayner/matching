@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the associated paper."
+title: "Intrinsic meaning, perception, and matching"
+type: software
+repository-code: "https://github.com/wmayner/matching"
+url: "https://github.com/wmayner/matching"
+authors:
+  - family-names: Mayner
+    given-names: William G. P.
+    affiliation: "Wisconsin Institute for Sleep and Consciousness, University of Wisconsin–Madison"
+  - family-names: Juel
+    given-names: Bjørn Erik
+    affiliation: "University of Oslo; Vestre Viken Health Trust"
+  - family-names: Tononi
+    given-names: Giulio
+    affiliation: "Wisconsin Institute for Sleep and Consciousness, University of Wisconsin–Madison"
+preferred-citation:
+  type: article
+  title: "Intrinsic meaning, perception, and matching"
+  year: 2024
+  doi: 10.48550/arXiv.2412.21111
+  url: "https://arxiv.org/abs/2412.21111"
+  authors:
+    - family-names: Mayner
+      given-names: William G. P.
+    - family-names: Juel
+      given-names: Bjørn Erik
+    - family-names: Tononi
+      given-names: Giulio

@@ -1,0 +1,11 @@
+# PyPhi configuration, loaded automatically when PyPhi is imported from the
+# repository root.
+#
+# Parallelism is disabled. Computing PyPhi structures over the per-state data with
+# parallel evaluation spawns many `ray` worker processes and can exhaust system
+# memory; this keeps computation single-threaded. `PARALLEL: false` is PyPhi's
+# global switch and overrides the per-stage PARALLEL_* settings.
+PARALLEL: false
+NUMBER_OF_CORES: 1
+WELCOME_OFF: true
+PROGRESS_BARS: false

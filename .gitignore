@@ -1,0 +1,43 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# OS / editor cruft
+.DS_Store
+.ipynb_checkpoints/
+
+# Logs and caches
+*.log
+__pyphi_cache__/
+
+# Heavy data lives in the external archive (see DATA.md); small inputs under data/
+# are force-added below. (No trailing slash, so these also match symlinks.)
+data/B1
+data/B2
+data/*projections*.pkl
+
+# Large pickles in general are archive-hosted, not committed.
+# (The tiny committed data files are whitelisted with ! exceptions.)
+*.pkl
+!data/environment_samples.pkl
+!data/environment_samples_matching.pkl
+!data/environment_samples_differentiation.pkl
+!data/environment__perception_values.pkl
+!data/environment__projection_perception_values.pkl
+!data/environment_perception_values.pkl
+!data/perception_values.pkl
+!data/embedding_umap.pkl
+!data/cmax_phi.pkl
+!data/cmax_perception.pkl
+!data/cmax_triggering_coefficient.pkl
+
+# Generated figure outputs (regenerable)
+figures/*
+!figures/.gitkeep
